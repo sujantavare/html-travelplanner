@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Travel Planner (Dijkstra Implementation)</title>
+    <style>
+        /* --- CSS (The Look) --- */
+        :root { --primary: #6366f1; --bg: #f8fafc; --text: #334155; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg); color: var(--text); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+        .app-container { background: white; width: 400px; padding: 2rem; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); }
+        h1 { font-size: 1.5rem; text-align: center; color: #1e293b; margin-bottom: 0.5rem; }
+        p.subtitle { text-align: center; color: #64748b; font-size: 0.9rem; margin-bottom: 2rem; }
+        
+        .control-group { margin-bottom: 1.5rem; }
+        label { display: block; font-weight: 600; margin-bottom: 0.5rem; font-size: 0.9rem; }
+        select { width: 100%; padding: 12px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 1rem; outline: none; transition: border-color 0.2s; }
+        select:focus { border-color: var(--primary); }
+        
+        button { width: 100%; background-color: var(--primary); color: white; padding: 14px; border: none; border-radius: 10px; font-weight: bold; font-size: 1rem; cursor: pointer; transition: transform 0.1s, background-color 0.2s; }
+        button:hover { background-color: #4f46e5; }
+        button:active { transform: scale(0.98); }
+
+        #result-area { margin-top: 20px; display: none; animation: fadeIn 0.5s; }
+        .card { background: #eff6ff; border: 1px solid #bfdbfe; padding: 15px; border-radius: 10px; }
+        .stat-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; color: #64748b; }
+        .stat-value { font-size: 1.2rem; font-weight: 800; color: #1e293b; margin-bottom: 10px; }
+        .path-visual { font-size: 0.95rem; line-height: 1.6; }
+        .arrow { color: var(--primary); font-weight: bold; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>✈️ Smart Travel Planner</h1>
+    <p class="subtitle">Shortest Path using Dijkstra's Algorithm</p>
+
+    <div class="control-group">
+        <label>Start Location</label>
+        <select id="startNode"></select>
+    </div>
+
+    <div class="control-group">
+        <label>Destination</label>
+        <select id="endNode"></select>
+    </div>
+
+    <button onclick="handleFindPath()">Find Best Route</button>
+
+    <div id="result-area">
+        <div class="card">
+            <div class="stat-label">Total Distance</div>
+            <div class="stat-value" id="display-dist">0 km</div>
+            <div class="stat-label">Optimized Route</div>
+            <div class="path-visual" id="display-path"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    /**
+     * ==========================================
+     * BACKEND LOGIC (DSA DATA STRUCTURES)
+     * ==========================================
+     */
+
+    // A simple Priority Queue for Dijkstra
+    class PriorityQueue {
+        constructor() {
+            this.collection = [];
+        }
+        
+        enqueue(element, priority) {
+            const node = { element, priority };
+            if (this.isEmpty()) {
+                this.collection.push(node);
+            } else {
+                let added = false;
+                for (let i = 0; i < this.collection.length; i++) {
+                    if (node.priority < this.collection[i].priority) {
+                        this.collection.splice(i, 0, node);
+                        added = true;
+                        break;
+                    }
+                }
+                if (!added) this.collection.push(node);
+            }
+        }
+        
+        dequeue() {
+            return this.collection.shift();
+        }
+        
+        isEmpty() {
+            return this.collection.length === 0;
+        }
+    }
+
+    // The Graph Class
+    class Graph {
+        constructor() {
+            this.nodes = [];
+            this.adjacencyList = {};
+        }
+
+        addNode(node) {
+            this.nodes.push(node);
+            this.adjacencyList[node] = [];
+        }
+
+        addEdge(node1, node2, weight) {
+            // Undirected graph (Two way street)
+            this.adjacencyList[node1].push({ node: node2, weight: weight });
+            this.adjacencyList[node2].push({ node: node1, weight: weight });
+        }
+
+        // --- THE CORE ALGORITHM ---
+        dijkstra(startNode, endNode) {
+            let times = {};
+            let backtrace = {};
+            let pq = new PriorityQueue();
+
+            times[startNode] = 0;
+            
+            this.nodes.forEach(node => {
+                if (node !== startNode) times[node] = Infinity;
+            });
+
+            pq.enqueue(startNode, 0);
+
+            while (!pq.isEmpty()) {
+                let shortestStep = pq.dequeue();
+                let currentNode = shortestStep.element;
+
+                // Loop through neighbors
+                this.adjacencyList[currentNode].forEach(neighbor => {
+                    let distance = times[currentNode] + neighbor.weight;
+
+                    if (distance < times[neighbor.node]) {
+                        times[neighbor.node] = distance;
+                        backtrace[neighbor.node] = currentNode;
+                        pq.enqueue(neighbor.node, distance);
+                    }
+                });
+            }
+
+            // Reconstruct path
+            let path = [endNode];
+            let lastStep = endNode;
+            
+            while(lastStep !== startNode) {
+                lastStep = backtrace[lastStep];
+                path.unshift(lastStep);
+            }
+
+            return {
+                distance: times[endNode],
+                path: path
+            };
+        }
+    }
+
+    /**
+     * ==========================================
+     * INITIALIZATION (DATA ENTRY)
+     * ==========================================
+     */
+    const map = new Graph();
+    const cities = ["New York", "London", "Paris", "Berlin", "Tokyo", "Dubai", "Sydney"];
+    
+    cities.forEach(c => map.addNode(c));
+
+    // Adding weighted edges (distances)
+    map.addEdge("New York", "London", 5500);
+    map.addEdge("New York", "Tokyo", 10800);
+    map.addEdge("London", "Paris", 460);
+    map.addEdge("London", "Berlin", 930);
+    map.addEdge("Paris", "Berlin", 1050);
+    map.addEdge("Paris", "Dubai", 5200);
+    map.addEdge("Berlin", "Tokyo", 8900);
+    map.addEdge("Dubai", "Tokyo", 7900);
+    map.addEdge("Dubai", "Sydney", 12000);
+    map.addEdge("Tokyo", "Sydney", 7800);
+
+    /**
+     * ==========================================
+     * FRONTEND LOGIC (UI INTERACTION)
+     * ==========================================
+     */
+    
+    // 1. Populate Dropdowns on Load
+    const startSelect = document.getElementById('startNode');
+    const endSelect = document.getElementById('endNode');
+
+    cities.forEach(city => {
+        startSelect.innerHTML += `<option value="${city}">${city}</option>`;
+        endSelect.innerHTML += `<option value="${city}">${city}</option>`;
+    });
+    
+    // Set default destination different from start
+    endSelect.value = "Sydney";
+
+    // 2. Button Handler
+    function handleFindPath() {
+        const start = startSelect.value;
+        const end = endSelect.value;
+
+        if (start === end) {
+            alert("Please select different cities!");
+            return;
+        }
+
+        try {
+            // Call the DSA Algorithm
+            const result = map.dijkstra(start, end);
+
+            // Update UI
+            document.getElementById('result-area').style.display = 'block';
+            document.getElementById('display-dist').innerText = result.distance.toLocaleString() + " km";
+            
+            // Format Path with Arrows
+            document.getElementById('display-path').innerHTML = result.path.join(' <span class="arrow">➝</span> ');
+            
+        } catch (e) {
+            console.error(e);
+            alert("No path found between these locations.");
+        }
+    }
+</script>
+
+</body>
+</html>
